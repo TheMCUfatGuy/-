@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>人員事故與出勤管理系統</title>
+    <style>
+        :root {
+            --primary: #4f46e5;
+            --primary-hover: #4338ca;
+            --bg: #f8fafc;
+            --card-bg: #ffffff;
+            --text: #1e293b;
+            --border: #e2e8f0;
+            --danger: #ef4444;
+            --danger-hover: #dc2626;
+        }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: var(--bg); color: var(--text); margin: 0; padding: 20px; }
+        .container { max-width: 1000px; margin: 0 auto; }
+        h1, h2, h3 { color: #0f172a; }
+        .nav-tabs { display: flex; gap: 10px; margin-bottom: 20px; border-bottom: 2px solid var(--border); }
+        .tab-btn { padding: 10px 20px; border: none; background: #e2e8f0; cursor: pointer; border-radius: 6px 6px 0 0; font-weight: bold; }
+        .tab-btn.active { background: var(--primary); color: white; }
+        .panel { background: var(--card-bg); padding: 20px; border-radius: 8px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); display: none; }
+        .panel.active { display: block; }
+        .form-group { margin-bottom: 15px; }
+        input, select, textarea { width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 4px; box-sizing: border-box; }
+        button { background: var(--primary); color: white; border: none; padding: 10px 15px; border-radius: 4px; cursor: pointer; font-weight: bold; }
+        button:hover { background: var(--primary-hover); }
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 15px; margin-top: 20px; }
+        
+        /* 人員卡片與刪除按鈕樣式 */
+        .member-card { 
+            background: #f1f5f9; 
+            padding: 15px; 
+            border-radius: 6px; 
+            text-align: center; 
+            cursor: pointer; 
+            border: 2px solid transparent; 
+            transition: all 0.2s; 
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 50px;
+            font-weight: 500;
+        }
+        .member-card:hover { border-color: var(--primary); background: #e0e7ff; }
+        .delete-btn {
+            position: absolute;
+            top: 4px;
+            right: 4px;
+            background: #cbd5e1;
+            color: #475569;
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            font-size: 12px;
+            line-height: 20px;
+            text-align: center;
+            cursor: pointer;
+            font-weight: bold;
+            transition: all 0.2s;
+        }
+        .delete-btn:hover {
+            background: var(--danger);
+            color: white;
+        }
+        
+        /* 簡易行事曆樣式 */
+        .calendar-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; text-align: center; }
+        .calendar-day-label { font-weight: bold; padding: 5px; background: #e2e8f0; }
+        .calendar-cell { min-height: 80px; border: 1px solid var(--border); padding: 5px; text-align: left; background: #fff; cursor: pointer; position: relative; }
+        .calendar-cell:hover { background: #f8fafc; }
+        .calendar-cell .date-num { font-size: 12px; color: #64748b; }
+        .event-tag { font-size: 11px; background: #fee2e2; color: #ef4444; padding: 2px 4px; border-radius: 3px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        
+        /* 彙整頁面樣式 */
+        .summary-box { background: #f1f5f9; padding: 15px; border-radius: 6px; white-space: pre-wrap; font-family: monospace; margin-top: 15px; border: 1px solid var(--border); }
+        .member-checkbox-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; margin: 15px 0; }
+        .checkbox-item { display: flex; align-items: center; gap: 5px; background: #fff; padding: 8px; border: 1px solid var(--border); border-radius: 4px; }
+        .checkbox-item input { width: auto; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>人員出勤與事故管理系統</h1>
+    
+    <div class="nav-tabs">
+        <button class="tab-btn active" onclick="switchTab(event, 'member-tab')">人員與日曆</button>
+        <button class="tab-btn" onclick="switchTab(event, 'report-tab'); initReportPage();">本日彙整報表</button>
+    </div>
+
+    <div id="member-tab" class="panel active">
+        <div id="member-home">
+            <h3>新增人員</h3>
+            <div class="form-group" style="display: flex; gap: 10px;">
+                <input type="text" id="new-member-name" placeholder="輸入人員姓名">
+                <button onclick="addMember()">新增</button>
+            </div>
+            <h3>人員列表（點擊卡片進入月曆，點右上角 X 刪除）</h3>
+            <div id="member-list" class="grid"></div>
+        </div>
+
+        <div id="member-calendar-view" style="display: none; margin-top: 20px;">
+            <button onclick="backToMemberHome()" style="background: #64748b; margin-bottom: 15px;">← 返回人員列表</button>
+            <h2 id="current-member-title">某某某 的月曆</h2>
+            
+            <div class="calendar-header">
+                <button onclick="changeMonth(-1)">上個月</button>
+                <h3 id="calendar-month-year">2026 年 6 月</h3>
+                <button onclick="changeMonth(1)">下個月</button>
+            </div>
+            <div id="calendar-container"></div>
+        </div>
+    </div>
+
+    <div id="report-tab" class="panel">
+        <h2>當日出勤與事故彙整</h2>
+        <div class="form-group">
+            <label><strong>1. 選擇彙整日期：</strong></label>
+            <input type="date" id="report-date" onchange="initReportPage()">
+        </div>
+        <div class="form-group">
+            <label><strong>2. 設定集合時間：</strong></label>
+            <input type="time" id="report-time" value="08:00" onchange="generateReport()">
+        </div>
+
+        <div class="form-group">
+            <label><strong>3. 檢查「實際到場」人員：</strong>（系統已自動剔除當日有事故者，您仍可手動微調）</label>
+            <div id="report-attendance-list" class="member-checkbox-list"></div>
+        </div>
+
+        <div class="form-group" style="background: #fff3cd; padding: 15px; border-radius: 6px; border: 1px solid #ffeeba;">
+            <label><strong>4. 突發臨時事故（自由額外追加，自動更新文字）：</strong></label>
+            <input type="text" id="emergency-input" placeholder="例如：補修:小王, 割草:小明" oninput="generateReport()">
+        </div>
+
+        <button onclick="copyReportText()">複製彙整文字檔案</button>
+        <div class="summary-box" id="report-output">報表生成中...</div>
+    </div>
+</div>
+
+<script>
+    // 資料結構初始化 (使用 LocalStorage 儲存)
+    let data = JSON.parse(localStorage.getItem('attendance_sys_data')) || {
+        members: [], 
+        incidents: {} 
+    };
+
+    function saveData() {
+        localStorage.setItem('attendance_sys_data', JSON.stringify(data));
+    }
+
+    // 分頁切換
+    function switchTab(event, tabId) {
+        document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById(tabId).classList.add('active');
+        event.currentTarget.classList.add('active');
+    }
+
+    // --- 人員管理功能 ---
+    function renderMembers() {
+        const listDiv = document.getElementById('member-list');
+        listDiv.innerHTML = '';
+        if(data.members.length === 0) {
+            listDiv.innerHTML = '<p style="color:#64748b;">目前暫無人員，請先新增。</p>';
+            return;
+        }
+        data.members.forEach(name => {
+            const card = document.createElement('div');
+            card.className = 'member-card';
+            card.innerText = name;
+            
+            // 點擊卡片本體進入月曆
+            card.onclick = () => openCalendar(name);
+            
+            // 右上角刪除按鈕
+            const delBtn = document.createElement('div');
+            delBtn.className = 'delete-btn';
+            delBtn.innerText = '×';
+            delBtn.title = '刪除此人員';
+            
+            // 防止點擊刪除按鈕時同時觸發進入月曆
+            delBtn.onclick = (e) => {
+                e.stopPropagation(); 
+                deleteMember(name);
+            };
+            
+            card.appendChild(delBtn);
+            listDiv.appendChild(card);
+        });
+    }
+
+    function addMember() {
+        const input = document.getElementById('new-member-name');
+        const name = input.value.trim();
+        if(!name) return alert('請輸入姓名');
+        if(data.members.includes(name)) return alert('此人員已存在');
+        
+        data.members.push(name);
+        data.incidents[name] = data.incidents[name] || {};
+        saveData();
+        renderMembers();
+        input.value = '';
+    }
+
+    // 【新增】刪除人員功能
+    function deleteMember(name) {
+        if(confirm(`確定要刪除人員「${name}」嗎？\n該人員的歷史月曆事故紀錄也會一併被刪除，且無法復原！`)) {
+            // 從陣列中移除名字
+            data.members = data.members.filter(m => m !== name);
+            // 刪除其事故資料
+            if(data.incidents[name]) {
+                delete data.incidents[name];
+            }
+            saveData();
+            renderMembers();
+        }
+    }
+
+    // --- 月曆功能 ---
+    let currentSelectMember = '';
+    let currentDate = new Date();
+
+    function openCalendar(name) {
+        currentSelectMember = name;
+        document.getElementById('member-home').style.display = 'none';
+        document.getElementById('member-calendar-view').style.display = 'block';
+        document.getElementById('current-member-title').innerText = `${name} 的事故月曆紀錄`;
+        renderCalendar();
+    }
+
+    function backToMemberHome() {
+        document.getElementById('member-home').style.display = 'block';
+        document.getElementById('member-calendar-view').style.display = 'none';
+        renderMembers();
+    }
+
+    function changeMonth(direction) {
+        currentDate.setMonth(currentDate.getMonth() + direction);
+        renderCalendar();
+    }
+
+    function renderCalendar() {
+        const year = currentDate.getFullYear();
+        const month = currentDate.getMonth();
+        document.getElementById('calendar-month-year').innerText = `${year} 年 ${month + 1} 月`;
+
+        const container = document.getElementById('calendar-container');
+        container.innerHTML = '';
+
+        const grid = document.createElement('div');
+        grid.className = 'calendar-grid';
+
+        const weeks = ['日', '一', '二', '三', '四', '五', '六'];
+        weeks.forEach(w => {
+            const label = document.createElement('div');
+            label.className = 'calendar-day-label';
+            label.innerText = w;
+            grid.appendChild(label);
+        });
+
+        const firstDay = new Date(year, month, 1).getDay();
+        const totalDays = new Date(year, month + 1, 0).getDate();
+
+        for (let i = 0; i < firstDay; i++) {
+            const emptyCell = document.createElement('div');
+            emptyCell.className = 'calendar-cell';
+            emptyCell.style.background = '#f1f5f9';
+            grid.appendChild(emptyCell);
+        }
+
+        const memberIncidents = data.incidents[currentSelectMember] || {};
+
+        for (let day = 1; day <= totalDays; day++) {
+            const cell = document.createElement('div');
+            cell.className = 'calendar-cell';
+            
+            const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+            
+            cell.innerHTML = `<div class="date-num">${day}</div>`;
+            
+            if (memberIncidents[dateStr]) {
+                const tag = document.createElement('div');
+                tag.className = 'event-tag';
+                tag.innerText = memberIncidents[dateStr];
+                cell.appendChild(tag);
+            }
+
+            cell.onclick = () => {
+                const oldVal = memberIncidents[dateStr] || '';
+                const newVal = prompt(`請輸入 ${currentSelectMember} 在 ${dateStr} 的事故/安排 (留空則刪除)：`, oldVal);
+                if (newVal === null) return; 
+                if (newVal.trim() === '') {
+                    delete data.incidents[currentSelectMember][dateStr];
+                } else {
+                    data.incidents[currentSelectMember][dateStr] = newVal.trim();
+                }
+                saveData();
+                renderCalendar();
+            };
+
+            grid.appendChild(cell);
+        }
+
+        container.appendChild(grid);
+    }
+
+    // --- 彙整報表頁面功能 ---
+    let actualPresentMembers = new Set();
+
+    function initReportPage() {
+        const dateInput = document.getElementById('report-date');
+        if (!dateInput.value) {
+            const today = new Date();
+            dateInput.value = today.toISOString().split('T')[0];
+        }
+        const targetDate = dateInput.value;
+
+        actualPresentMembers = new Set();
+        
+        data.members.forEach(name => {
+            const hasIncident = data.incidents[name] && data.incidents[name][targetDate];
+            if (!hasIncident) {
+                actualPresentMembers.add(name);
+            }
+        });
+        
+        renderAttendanceCheckboxes();
+        generateReport();
+    }
+
+    function renderAttendanceCheckboxes() {
+        const container = document.getElementById('report-attendance-list');
+        container.innerHTML = '';
+        
+        if(data.members.length === 0) {
+            container.innerHTML = '<p style="color:#64748b;">暫無人員資料</p>';
+            return;
+        }
+
+        data.members.forEach(name => {
+            const div = document.createElement('div');
+            div.className = 'checkbox-item';
+            
+            const chk = document.createElement('input');
+            chk.type = 'checkbox';
+            chk.id = `chk-${name}`;
+            chk.checked = actualPresentMembers.has(name);
+            chk.onchange = (e) => {
+                if(e.target.checked) actualPresentMembers.add(name);
+                else actualPresentMembers.delete(name);
+                generateReport();
+            };
+
+            const label = document.createElement('label');
+            label.htmlFor = `chk-${name}`;
+            label.innerText = name;
+
+            div.appendChild(chk);
+            div.appendChild(label);
+            container.appendChild(div);
+        });
+    }
+
+    function generateReport() {
+        const targetDate = document.getElementById('report-date').value;
+        const setTime = document.getElementById('report-time').value;
+        const emergencyText = document.getElementById('emergency-input').value.trim();
+
+        if (!targetDate) return;
+
+        let incidentMap = {}; 
+        
+        data.members.forEach(name => {
+            const dayIncident = data.incidents[name]?.[targetDate];
+            if (dayIncident) {
+                if (!incidentMap[dayIncident]) incidentMap[dayIncident] = [];
+                incidentMap[dayIncident].push(name);
+            }
+        });
+
+        if (emergencyText) {
+            const items = emergencyText.split(/[,，\s]+/);
+            items.forEach(item => {
+                if (item.includes(':') || item.includes('：')) {
+                    const parts = item.split(/[:：]/);
+                    const label = parts[0].trim();
+                    const name = parts[1].trim();
+                    if (label && name) {
+                        if (!incidentMap[label]) incidentMap[label] = [];
+                        if (!incidentMap[label].includes(name)) {
+                            incidentMap[label].push(name);
+                        }
+                    }
+                }
+            });
+        }
+
+        let outputText = `【${targetDate} 集合回報】\n`;
+        outputText += `集合時間：${setTime}\n`;
+        outputText += `---------------------------\n`;
+
+        for (let task in incidentMap) {
+            outputText += `${task}：${incidentMap[task].join('、')}\n`;
+        }
+
+        const totalExpected = data.members.length;
+        const actualArr = Array.from(actualPresentMembers);
+        const totalActual = actualArr.length;
+
+        outputText += `---------------------------\n`;
+        outputText += `應到：${totalExpected} 人\n`;
+        outputText += `實到：${totalActual} 人\n`;
+        outputText += `實到人員：${totalActual > 0 ? actualArr.join('、') : '無'}`;
+
+        document.getElementById('report-output').innerText = outputText;
+    }
+
+    function copyReportText() {
+        const text = document.getElementById('report-output').innerText;
+        navigator.clipboard.writeText(text).then(() => {
+            alert('文字已成功複製到剪貼簿！');
+        }).catch(err => {
+            alert('複製失敗，請手動全選複製。');
+        });
+    }
+
+    // 初始執行
+    renderMembers();
+</script>
+</body>
+</html>
